@@ -43,6 +43,14 @@ claude
 
 You can use any other AI assistant too. Just give it the rules in `CLAUDE.md`.
 
+## Advice
+
+Here's a general flow for approaching an AI-assisted round:
+
+1. **Understand the failure.** Paste the failing test and its error message into the AI, and ask it to explain what they mean.
+2. **Find the code.** From that explanation, work out which piece of logic is broken, then ask the AI where the code that handles it lives. Read that code yourself, and ask about any syntax or framework features you don't understand.
+3. **Fix it.** While writing your fix, ask the AI whether Django or this repository already has a function that does what you need, for example "Is there a Django function that does X?"
+
 ## Quick start
 
 ```bash
