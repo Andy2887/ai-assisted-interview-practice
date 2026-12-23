@@ -94,7 +94,7 @@ def run_tests(problem_id: str, only: list | None = None) -> dict:
     lock = _run_locks.setdefault(problem_id, threading.Lock())
     with lock:
         workspace = problems.workspace(problem_id)
-        backend = workspace / "backend"
+        backend_dir = workspace / "backend"
         label = problems.app_label(problem_id)
         previous = problems.state(problem_id).get("last_result")
         # Only tests that the last run reported may be picked, so nothing else reaches the command line.
@@ -105,6 +105,8 @@ def run_tests(problem_id: str, only: list | None = None) -> dict:
         started = time.time()
         # The original requirements, so editing the scratch copy cannot install arbitrary packages.
         python = ensure_venv(problems.source_dir(problem_id) / "backend" / "requirements.txt")
+        from .backend import prepare
+        prepare(problem_id)
         with tempfile.TemporaryDirectory() as tmp:
             result_file = Path(tmp) / "results.json"
             env = clean_env() | {
@@ -118,7 +120,7 @@ def run_tests(problem_id: str, only: list | None = None) -> dict:
                 [str(python), "manage.py", "test", *(wanted or [label]), "--noinput", "--testrunner=ide_json_runner.Runner"],
                 TEST_TIMEOUT,
                 key=problem_id,
-                cwd=backend,
+                cwd=backend_dir,
                 env=env,
             )
             _running.pop(problem_id, None)

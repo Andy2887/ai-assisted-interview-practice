@@ -10,7 +10,7 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import agents, assistant, config, problems, providers, runner, submission
+from . import agents, assistant, backend, config, problems, providers, runner, submission
 from .repo_tools import ToolError
 
 PORT = int(os.environ.get("IDE_PORT", "8790"))
@@ -81,6 +81,7 @@ def start_attempt(problem_id: str, body: StartBody):
 @app.post("/api/problems/{problem_id}/reset")
 def reset_problem(problem_id: str):
     timed = not problems.state(problem_id).get("untimed", False)
+    backend.stop()
     problems.reset(problem_id)
     problems.start(problem_id, timed)
     return _detail(problem_id)

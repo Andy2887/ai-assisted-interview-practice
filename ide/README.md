@@ -41,6 +41,8 @@ dependencies; the first test run builds the Django venv.
 - **New file** adds a `.py` file under `backend/`. There is no rename, delete or terminal; no
   problem needs `makemigrations`.
 - **Run tests** (⌘ Return) lists every test with its failure output. Test files are read-only.
+  Each click also migrates, seeds, and starts that problem's backend at http://127.0.0.1:8000.
+  The first click builds a Django environment from the problem's `requirements.txt`.
 - A 60-minute timer. It warns at 10 minutes and locks nothing.
 
 ## Connecting an assistant

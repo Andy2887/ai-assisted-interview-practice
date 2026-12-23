@@ -8,6 +8,7 @@ import socket
 import tempfile
 import threading
 import unittest
+import urllib.request
 from pathlib import Path
 from unittest import mock
 
@@ -24,11 +25,12 @@ os.environ.update(
     OPENAI_BASE_URL=f"{MOCK}/v1",
     OPENAI_API_KEY="mock-key",
     NO_PROXY="127.0.0.1,localhost",
+    IDE_RUN_BACKEND="0",
 )
 
 from fastapi.testclient import TestClient  # noqa: E402
 
-from server import agents, app, assistant, config, problems, repo_tools, runner  # noqa: E402
+from server import agents, app, assistant, backend, config, problems, repo_tools, runner  # noqa: E402
 from tests import mock_llm  # noqa: E402
 
 PROBLEM = "01-library-lending"
@@ -101,6 +103,26 @@ class ServerTests(unittest.TestCase):
         url = f"/api/problems/{PROBLEM}"
         self.assertIsNone(client.get(url).json()["started_at"])
         self.assertIsNotNone(client.post(f"{url}/start", json={"timed": True}).json()["started_at"])
+
+    def test_opening_a_problem_does_not_start_the_backend(self):
+        client.get(f"/api/problems/{PROBLEM}")
+        self.assertFalse((problems.workspace(PROBLEM) / "backend" / "db.sqlite3").exists())
+
+    def test_run_tests_migrates_seeds_and_serves_the_backend(self):
+        with socket.socket() as sock:
+            sock.bind(("127.0.0.1", 0))
+            port = sock.getsockname()[1]
+        self.addCleanup(backend.stop)
+        with mock.patch.object(backend, "ENABLED", True), mock.patch.object(backend, "PORT", port):
+            response = client.post(f"/api/problems/{PROBLEM}/run")
+            self.assertEqual(response.status_code, 200, response.text)
+            self.assertEqual(response.json()["total"], 15)
+            books = urllib.request.urlopen(f"http://127.0.0.1:{port}/api/books/").read()
+            self.assertIn(b"Clean Architecture", books)
+            # A second click seeds again, so sample data is reset.
+            backend.prepare(PROBLEM)
+            books = urllib.request.urlopen(f"http://127.0.0.1:{port}/api/books/").read()
+            self.assertIn(b"Clean Architecture", books)
 
     def test_untimed_attempt_stays_untimed_after_reset(self):
         url = f"/api/problems/{PROBLEM}"
