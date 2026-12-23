@@ -1,0 +1,11 @@
+{
+  "name": "interview-ide",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "build": "npm --prefix web run build",
+    "start": "sh run.sh",
+    "test": ".venv/bin/python -m unittest discover -s tests -t ."
+  }
+}
