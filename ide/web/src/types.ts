@@ -11,7 +11,7 @@ export interface Score { passed: number; total: number; ok: boolean; at: number 
 
 export interface Submission extends Score {
   seconds_used: number | null;
-  tests: Pick<TestCase, 'id' | 'name' | 'group' | 'status'>[];
+  tests: TestCase[];
   changes: { path: string; created: boolean; added: number; removed: number }[];
   questions: { at: number; mode: Mode; question: string; proposed: string[] }[];
 }
@@ -46,21 +46,14 @@ export interface TestCase {
   name: string;
   group: string;
   status: TestStatus;
-  output: string;
-  seconds: number;
 }
 
 export interface RunResult {
-  tests: TestCase[];
-  passed: number;
-  total: number;
-  seconds: number;
-  timed_out: boolean;
+  /** Everything the run printed. */
   console: string;
-  ok: boolean;
-  at: number;
+  /** Absent when the run was stopped. */
+  ok?: boolean;
   cancelled?: boolean;
-  partial?: boolean;
 }
 
 export interface Match { path: string; line: number; text: string }

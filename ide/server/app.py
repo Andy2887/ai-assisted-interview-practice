@@ -151,10 +151,6 @@ def revert_file(problem_id: str, path: str):
     return {"files": problems.files(problem_id)}
 
 
-class RunBody(BaseModel):
-    tests: list[str] = Field(default=[], max_length=200)
-
-
 def _testing(work):
     try:
         return work()
@@ -165,8 +161,20 @@ def _testing(work):
 
 
 @app.post("/api/problems/{problem_id}/run")
-def run(problem_id: str, body: RunBody | None = None):
-    return _testing(lambda: runner.run_tests(problem_id, body.tests if body else None))
+def run(problem_id: str):
+    try:
+        return _testing(lambda: runner.run_tests(problem_id))
+    except HTTPException as exc:
+        # A typo in the code already stops `migrate`; the terminal shows that like any other output.
+        if isinstance(exc.__cause__, runner.CommandFailed):
+            return {"ok": False, "console": runner.transcript(problem_id)}
+        raise
+
+
+@app.get("/api/problems/{problem_id}/run/output")
+def run_output(problem_id: str):
+    """Polled while a run is going, so the terminal fills in as the tests print."""
+    return {"console": runner.transcript(problem_id)}
 
 
 @app.post("/api/problems/{problem_id}/submit")

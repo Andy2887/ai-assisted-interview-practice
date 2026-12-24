@@ -27,20 +27,21 @@ dependencies; the first test run builds the Django venv.
 ## What you get
 
 - The practice repo is only read. Each attempt is a copy in `data/workspaces/`; **Reset** restores it.
-- An IDE layout: problem, explorer, editor tabs, test drawer and assistant panel. Drag any divider
+- An IDE layout: problem, explorer, editor tabs, terminal and assistant panel. Drag any divider
   to resize; fold panes with the side icons or the shortcuts below.
 
 | Shortcut | Action |
 | --- | --- |
 | ⌘ Return | Run tests |
 | ⌘E / ⌘B | Show or hide the problem / explorer |
-| ⌘J | Show or hide test results |
+| ⌘J | Show or hide the terminal |
 | ⌥⌘B | Show or hide the assistant |
 | ⌥W | Close the current tab |
 
-- **New file** adds a `.py` file under `backend/`. There is no rename, delete or terminal; no
+- **New file** adds a `.py` file under `backend/`. There is no rename, delete or shell; no
   problem needs `makemigrations`.
-- **Run tests** (⌘ Return) lists every test with its failure output. Test files are read-only.
+- **Run tests** (⌘ Return) runs `manage.py test` and prints its raw output in the terminal, as it arrives.
+  The terminal is output only; you cannot type in it. Test files are read-only.
   Each click also migrates, seeds, and starts that problem's backend at http://127.0.0.1:8000.
   The first click builds a Django environment from the problem's `requirements.txt`.
 - A 60-minute timer. It warns at 10 minutes and locks nothing.

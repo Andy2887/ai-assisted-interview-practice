@@ -13,7 +13,7 @@ export function usePane(collapsedSize: number, animate: () => void, openPercent:
     if (!open) {
       // Folding away whatever holds the keyboard would drop focus to the page.
       const inside = id === 'results'
-        ? document.activeElement?.closest('.results-body')
+        ? document.activeElement?.closest('.terminal-screen')
         : document.activeElement?.closest('[data-panel]')?.id === id;
       if (inside) document.querySelector<HTMLElement>(back)?.focus();
       return panel.collapse();

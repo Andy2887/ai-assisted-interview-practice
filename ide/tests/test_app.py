@@ -6,7 +6,9 @@ import json
 import os
 import socket
 import tempfile
+import sys
 import threading
+import time
 import unittest
 import urllib.request
 from pathlib import Path
@@ -147,13 +149,39 @@ class ServerTests(unittest.TestCase):
         response = client.post(f"{base}/revert", params={"path": "backend/library/tests/test_loans.py"})
         self.assertEqual(response.status_code, 400)
 
-    def test_rerunning_one_test_keeps_the_others(self):
+    def test_run_prints_what_a_terminal_would(self):
         url = f"/api/problems/{PROBLEM}/run"
-        full = client.post(url).json()
-        one = next(t for t in full["tests"] if t["status"] != "passed")
-        again = client.post(url, json={"tests": [one["id"]]}).json()
-        self.assertEqual((again["total"], again["passed"], again["partial"]), (15, full["passed"], True))
-        self.assertEqual(client.post(url, json={"tests": ["--settings=evil"]}).status_code, 400)
+        console = client.post(url).json()["console"]
+        self.assertIn("$ python manage.py test library\nFound 15 test(s).\nCreating test database", console)
+        self.assertRegex(console, r"\nRan 15 tests in [\d.]+s\n\nFAILED \(")
+        self.assertEqual(client.get(f"{url}/output").json()["console"], console)
+
+    def test_code_that_stops_migrate_shows_its_traceback(self):
+        (problems.workspace(PROBLEM) / "backend/library/models.py").write_text("def broken(:\n")
+        with socket.socket() as sock:
+            sock.bind(("127.0.0.1", 0))
+            port = sock.getsockname()[1]
+        self.addCleanup(backend.stop)
+        with mock.patch.object(backend, "ENABLED", True), mock.patch.object(backend, "PORT", port):
+            result = client.post(f"/api/problems/{PROBLEM}/run").json()
+        self.assertFalse(result["ok"])
+        self.assertIn("$ python manage.py migrate\nTraceback", result["console"])
+        self.assertIn('File "backend/library/models.py", line 1', result["console"])
+
+    def test_stopping_a_run_keeps_what_it_printed(self):
+        (problems.workspace(PROBLEM) / "backend/library/models.py").write_text(
+            "import time\nprint('importing', flush=True)\ntime.sleep(60)\n")
+        url = f"/api/problems/{PROBLEM}/run"
+        results = []
+        run = threading.Thread(target=lambda: results.append(client.post(url).json()))
+        run.start()
+        deadline = time.monotonic() + 30
+        while "importing" not in client.get(f"{url}/output").json()["console"] and time.monotonic() < deadline:
+            time.sleep(0.05)
+        client.post(f"{url}/cancel")
+        run.join(10)
+        self.assertTrue(results[0]["cancelled"])
+        self.assertTrue(results[0]["console"].endswith("importing\n^C\n"), results[0]["console"])
 
     def test_search_finds_lines_in_the_scratch_copy(self):
         url = f"/api/problems/{PROBLEM}/search"
@@ -199,12 +227,29 @@ class ServerTests(unittest.TestCase):
     def test_run_reports_each_test_and_syntax_errors(self):
         result = client.post(f"/api/problems/{PROBLEM}/run").json()
         self.assertEqual(result["total"], 15)
-        self.assertNotIn("\x1b[", "".join(t["output"] for t in result["tests"]) + result["console"])
-        self.assertTrue(all(t["output"] for t in result["tests"] if t["status"] != "passed"))
+        self.assertNotIn("\x1b[", result["console"])
+        self.assertTrue(all(t["name"] in result["console"] for t in result["tests"] if t["status"] != "passed"))
         (problems.workspace(PROBLEM) / "backend/library/models.py").write_text("def broken(:\n")
         result = client.post(f"/api/problems/{PROBLEM}/run").json()
         self.assertFalse(result["ok"])
-        self.assertIn("SyntaxError", result["console"] + json.dumps(result["tests"]))
+        self.assertIn("SyntaxError", result["console"])
+
+
+class OutputTests(unittest.TestCase):
+    def test_output_arrives_before_the_command_ends(self):
+        seen = []
+        script = "import time; print('.', end='', flush=True); time.sleep(1); print('done')"
+        code, output, timed_out = runner._run(
+            [sys.executable, "-c", script], 30, say=lambda text: seen.append((time.monotonic(), text)))
+        self.assertEqual((code, output, timed_out), (0, ".done\n", False))
+        self.assertEqual("".join(text for _, text in seen), output)
+        self.assertGreater(seen[-1][0] - seen[0][0], 0.5)
+
+    def test_timeout_keeps_output_even_if_stdout_is_closed(self):
+        for ending in ("", "os.close(1); os.close(2); "):
+            script = f"import os, time; print('hi', flush=True); {ending}time.sleep(60)"
+            with self.subTest(ending):
+                self.assertEqual(runner._run([sys.executable, "-c", script], 1), (-1, "hi\n", True))
 
 
 class SubmitTests(unittest.TestCase):

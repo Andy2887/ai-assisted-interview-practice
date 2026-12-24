@@ -17,18 +17,18 @@ import { CONNECTIONS, readiness } from './connections';
 import type { Location } from './links';
 import Notes from './Notes';
 import { loadPrefs, savePrefs, type Prefs } from './prefs';
-import Results from './Results';
 import Review from './Review';
 import Submit from './Submit';
 import SettingsPanel from './Settings';
 import Start from './Start';
 import StatusBar from './StatusBar';
 import Tabs from './Tabs';
+import Terminal from './Terminal';
 import ThemeToggle from './ThemeToggle';
 import Timer from './Timer';
 import { COMPACT, useCompact } from './useCompact';
 import { usePane } from './usePane';
-import type { Edit, FileEntry, Mode, Problem, RunResult, Settings, SettingsChange } from './types';
+import type { Edit, FileEntry, Mode, Problem, Settings, SettingsChange } from './types';
 
 const SAVE_DELAY = 500;
 const DRAWER_HEAD = 36;
@@ -43,7 +43,7 @@ const MAC = navigator.platform.startsWith('Mac');
 
 // In a narrow window one of these fills the screen.
 const VIEWS = [
-  ['problem', 'Problem'], ['files', 'Files'], ['search', 'Search'], ['code', 'Code'], ['tests', 'Tests'],
+  ['problem', 'Problem'], ['files', 'Files'], ['search', 'Search'], ['code', 'Code'], ['tests', 'Terminal'],
   ['chat', 'AI'], ['notes', 'Notes'], ['settings', 'Settings'],
 ] as const;
 type View = (typeof VIEWS)[number][0];
@@ -83,8 +83,7 @@ export default function Workspace({ id, theme, setTheme }: Props) {
   const [{ tabs, active }, setOpened] = useState<Opened>({ tabs: [], active: '' });
   const [contents, setContents] = useState<Record<string, string>>({});
   const [saveState, setSaveState] = useState('Saved');
-  const [result, setResult] = useState<RunResult | null>(null);
-  const [stale, setStale] = useState(false);
+  const [output, setOutput] = useState('');
   const [runError, setRunError] = useState('');
   const [running, setRunning] = useState(false);
   const [sideTab, setSideTab] = useState<'chat' | 'notes' | 'settings'>('chat');
@@ -97,8 +96,6 @@ export default function Workspace({ id, theme, setTheme }: Props) {
   const [review, setReview] = useState<Edit | null>(null);
   const [leftTab, setLeftTab] = useState<'files' | 'search'>('files');
   const [searchFocus, setSearchFocus] = useState(0);
-  const [only, setOnly] = useState<string[]>([]);
-  const [stopped, setStopped] = useState(false);
   const [starting, setStarting] = useState(false);
   const [prefs, applyPrefs] = useState(loadPrefs);
   const setPrefs = useCallback((next: Prefs) => { applyPrefs(next); savePrefs(next); }, []);
@@ -278,9 +275,8 @@ export default function Workspace({ id, theme, setTheme }: Props) {
 
   const show = useCallback((data: Problem) => {
     setProblem(data);
-    setResult(data.last_result);
+    setOutput(data.last_result?.console ?? '');
     setOpened(loadTabs(id, data.files));
-    setStale(data.files.some((f) => f.changed) && !!data.last_result);
     document.title = `${data.title} · Assessment practice`;
   }, [id]);
 
@@ -341,7 +337,6 @@ export default function Workspace({ id, theme, setTheme }: Props) {
     setContents((old) => ({ ...old, [active]: content }));
     pending.current.set(active, content);
     setSaveState('Saving…');
-    setStale(true);
     window.clearTimeout(saveTimer.current);
     saveTimer.current = window.setTimeout(flush, SAVE_DELAY);
   }
@@ -356,32 +351,24 @@ export default function Workspace({ id, theme, setTheme }: Props) {
     };
   }, [flush]);
 
-  const run = useCallback(async (tests: string[] = []) => {
+  const run = useCallback(async () => {
     if (running) return;
-    setOnly(tests);
     setRunning(true);
     setRunError('');
-    setStopped(false);
     drawer.set(true);
     setView('tests');
     try {
       if (!(await flush())) throw new Error('Your last edit could not be saved, so the tests were not run.');
-      const outcome = await api.run(id, tests);
-      if (outcome.cancelled) setStopped(true);
-      else {
-        setResult(outcome);
-        // A failure gets more of the screen.
-        const panel = drawer.ref.current;
-        if (!outcome.ok && panel && panel.getSize().asPercentage < 55) {
-          animate();
-          panel.resize('55%');
-        }
-        // A partial run leaves the other results as old as they were.
-        if (!outcome.partial) setStale(false);
+      const outcome = await api.run(id);
+      setOutput(outcome.console);
+      // A failure gets more of the screen.
+      const panel = drawer.ref.current;
+      if (!outcome.cancelled && !outcome.ok && panel && panel.getSize().asPercentage < 55) {
+        animate();
+        panel.resize('55%');
       }
     } catch (e) {
       setRunError(messageOf(e));
-      setStale(true);
     } finally {
       setRunning(false);
       // Stop disappears now; do not let focus fall to the page with it.
@@ -440,7 +427,6 @@ export default function Workspace({ id, theme, setTheme }: Props) {
       requested.current.clear();
       setContents({});
       setRunError('');
-      setStopped(false);
       setSaveState('Saved');
       show(data);
       setGeneration((g) => g + 1);
@@ -466,7 +452,6 @@ export default function Workspace({ id, theme, setTheme }: Props) {
       await writing.current;
       const { files } = await api.revert(id, path);
       setProblem((old) => old && { ...old, files });
-      setStale(true);
       monaco.editor.getModels().filter((m) => m.uri.path.endsWith(`/${path}`)).forEach((m) => m.dispose());
       requested.current.delete(path);
       setContents((old) => {
@@ -506,7 +491,6 @@ export default function Workspace({ id, theme, setTheme }: Props) {
       pending.current.delete(edit.path);
       requested.current.add(edit.path);
       setContents((old) => ({ ...old, [edit.path]: edit.after }));
-      setStale(true);
       openFile(edit.path);
       return '';
     } catch (e) {
@@ -698,13 +682,12 @@ export default function Workspace({ id, theme, setTheme }: Props) {
                       <StatusBar instance={instance} path={active} locked={locked} saveState={saveState} />
                     </div>
                   </Panel>
-                  <Separator className="split" aria-label="Resize test results" />
+                  <Separator className="split" aria-label="Resize terminal" />
                   <Panel id="results" style={PANE} panelRef={drawer.ref} onResize={drawer.onResize} collapsible
                     collapsedSize={DRAWER_HEAD} defaultSize={DRAWER_HEAD} minSize={120}
                     groupResizeBehavior="preserve-pixel-size">
-                    <Results only={only} onRun={run} result={result} running={running} error={runError} stale={stale} files={problem.files}
-                      stopped={stopped} startedAt={problem.started_at}
-                      collapsed={!compact && drawer.collapsed} onToggle={compact ? undefined : drawer.toggle} onJump={jumpTo} />
+                    <Terminal problemId={id} output={output} running={running} error={runError}
+                      collapsed={!compact && drawer.collapsed} onToggle={compact ? undefined : drawer.toggle} />
                   </Panel>
                 </Group>
               </Panel>

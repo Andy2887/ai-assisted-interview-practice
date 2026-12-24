@@ -38,7 +38,7 @@ function KeyField({ name, label, saved, update }: KeyProps) {
 
 const SHORTCUTS = [
   ['⌘ Return', 'Run tests'], ['⌘ P', 'Open a file'], ['⌘ ⇧ F', 'Search the project'], ['⌘ S', 'Save now'],
-  ['⌘ E', 'Problem'], ['⌘ B', 'Explorer'], ['⌘ J', 'Test results'], ['⌥ ⌘ B', 'Assistant'], ['⌥ W', 'Close tab'],
+  ['⌘ E', 'Problem'], ['⌘ B', 'Explorer'], ['⌘ J', 'Terminal'], ['⌥ ⌘ B', 'Assistant'], ['⌥ W', 'Close tab'],
   ['⌃ ⇧ M', 'In the editor: Tab moves focus'],
 ];
 

@@ -89,18 +89,21 @@ def _wait(proc: subprocess.Popen):
     raise RuntimeError(f"The problem server did not start on port {PORT}.")
 
 
-def _manage(python, backend_dir, *args):
+def _manage(python, backend_dir, *args, say=None):
+    if say:
+        say(f"$ python manage.py {args[0]}\n")
     code, output, timed_out = runner._run(
         [str(python), "manage.py", *args],
         runner.INSTALL_TIMEOUT if args[0] == "migrate" else 60,
+        say=say,
         cwd=backend_dir,
         env=runner.clean_env() | {"PYTHONDONTWRITEBYTECODE": "1"},
     )
     if timed_out or code != 0:
-        raise RuntimeError(("Timed out.\n" if timed_out else "") + output[-4000:])
+        raise runner.CommandFailed(("Timed out.\n" if timed_out else "") + output[-4000:])
 
 
-def prepare(problem_id: str):
+def prepare(problem_id: str, say=None):
     """Each Run tests click: migrate, seed (resets sample data), and keep runserver up."""
     if not ENABLED:
         return
@@ -113,8 +116,8 @@ def prepare(problem_id: str):
         stop()
         if _port_open():
             raise RuntimeError(f"Port {PORT} is already in use.")
-        _manage(python, backend_dir, "migrate", "--noinput")
-        _manage(python, backend_dir, "seed")
+        _manage(python, backend_dir, "migrate", "--noinput", say=say)
+        _manage(python, backend_dir, "seed", say=say)
         config.DATA_DIR.mkdir(parents=True, exist_ok=True)
         _log = open(LOG, "ab")
         proc = subprocess.Popen(

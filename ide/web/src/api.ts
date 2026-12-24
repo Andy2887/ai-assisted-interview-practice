@@ -40,7 +40,8 @@ export const api = {
   saveNotes: (id: string, content: string) => request<object>('PUT', `${problem(id)}/notes`, { content }),
   revert: (id: string, path: string) =>
     request<{ files: FileEntry[] }>('POST', `${problem(id)}/revert?path=${encodeURIComponent(path)}`),
-  run: (id: string, tests: string[] = []) => request<RunResult>('POST', `${problem(id)}/run`, { tests }),
+  run: (id: string) => request<RunResult>('POST', `${problem(id)}/run`),
+  runOutput: (id: string) => request<{ console: string }>('GET', `${problem(id)}/run/output`),
   search: (id: string, q: string) =>
     request<{ matches: Match[] }>('GET', `${problem(id)}/search?q=${encodeURIComponent(q)}`),
   chatHistory: (id: string) => request<{ messages: Message[] }>('GET', `${problem(id)}/chat`),
